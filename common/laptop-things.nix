@@ -31,6 +31,8 @@
 
     automatic-timezoned.enable = true;
     avahi.enable = true;
+
+    gnome.gnome-keyring.enable = true;
   };
 
   networking.networkmanager.plugins = [pkgs.networkmanager-openvpn];
