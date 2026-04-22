@@ -35,6 +35,15 @@
     gnome.gnome-keyring.enable = true;
   };
 
+  security = {
+    polkit.enable = true;
+
+    pam.services = {
+      login.enableGnomeKeyring = true;
+      sddm.enableGnomeKeyring = true;
+    };
+  };
+
   networking.networkmanager.plugins = [pkgs.networkmanager-openvpn];
 
   # Configure console keymap
