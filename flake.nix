@@ -98,6 +98,7 @@
       packages."${system}" = {
         mps-debug = pkgs.mps-debug;
         my-mu = pkgs.mu;
+        drift = (pkgs.callPackage ./packages/drift.nix {});
       };
 
       devShells."${system}" = rec {
@@ -176,7 +177,7 @@
             ./home/users/work.nix
             {
               home.packages = [
-                (pkgs.callPackage ./packages/drift.nix {})
+                self.packages."${system}".drift
               ];
             }
           ];

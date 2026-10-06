@@ -4,15 +4,16 @@
 }:
 pkgs.buildGoModule rec {
   pname = "drift";
-  version = "dev";
+  version = "dev2";
+
   src = fetchFromGitHub {
     owner = "phlx0";
     repo = "drift";
-    rev = "main";
-    hash = "sha256-QfxT7fhYeu70ZJnbJ3/LaBPgBzHbjwhQ0bPIMeR46/o=";
+    rev = "64cfd2319986c1965dd34658bbea83b5329664ba";
+    hash = "sha256-PMBJehQriAORHiOnZt8WwmTf/kQHh4pxIWfHylUE9vs=";
   };
 
-  vendorHash = "sha256-FsNa9qp2MnPk1onv/O13mFi+82yP7D4LdILZsNzHs+4=";
+  vendorHash = "sha256-xcSoDytK7cQrECa5PVoLunCG5im2YbOd8/0bclvTaq0=";
 
   # CGO_ENABLED = 0;
 
