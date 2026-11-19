@@ -43,62 +43,7 @@
             [emacs-overlay.overlays.default] ++
             (import ./common/overlays.nix inputs system);
         };
-        mkSystem = h: {
-          "${h}" = nixpkgs.lib.nixosSystem {
-            inherit system;
-            specialArgs = { inherit inputs; };
-            modules = [
-              (./. + "/hosts/${h}/configuration.nix")
-              home-manager.nixosModules.home-manager
-              {
-                home-manager.extraSpecialArgs = { inherit inputs; };
-                home-manager.useGlobalPkgs = true;
-                home-manager.useUserPackages = true;
-                home-manager.users.benson = ./home/users/benson.nix;
-              }
-            ];
-          };
-        };
       in {
-
-        nixosConfigurations =
-          (pkgs.lib.foldr (a: b: a // b) {}
-            (map mkSystem ["NixDawn" "NixFrame" "Ythotha"]))
-
-          // {
-	          NixWSL = nixpkgs.lib.nixosSystem {
-              inherit system;
-              specialArgs = { inherit inputs; };
-              modules = [
-                ./common/configuration.nix
-                ./hosts/NixWSL/configuration.nix
-              ];
-            };
-
-            NixGate = pkgs.lib.nixosSystem {
-              inherit system;
-              specialArgs = { inherit inputs; };
-              modules = [
-                ./common/configuration.nix
-                ./hosts/NixGate/configuration.nix
-              ];
-            };
-
-            NixSentinel = pkgs.lib.nixosSystem {
-              inherit system;
-              specialArgs = { inherit inputs; };
-              modules = [
-                ./common/configuration.nix
-                ./hosts/NixSentinel/configuration.nix
-              ];
-            };
-
-            # LenoNix = nixpkgs.lib.nixosSystem {
-            #   system = "x86_64-linux";
-            #   modules = [ ./hosts/NixFrame/configuration.nix ];
-            # };
-          };
-
         packages = {
           mps-debug = pkgs.mps-debug;
         };
@@ -151,6 +96,13 @@
       })) //
     (
       let
+        system = "x86_64-linux";
+        pkgs = import nixpkgs {
+          system = "x86_64-linux";
+          overlays =
+            [emacs-overlay.overlays.default] ++
+            (import ./common/overlays.nix inputs "x86_64-linux");
+        };
         importPkgs = system:
           (import nixpkgs {
             inherit system;
@@ -158,8 +110,62 @@
               [emacs-overlay.overlays.default] ++
               (import ./common/overlays.nix inputs system);
           });
+        mkSystem = h: {
+          "${h}" = nixpkgs.lib.nixosSystem {
+            system = "x86_64-linux";
+            specialArgs = { inherit inputs; };
+            modules = [
+              (./. + "/hosts/${h}/configuration.nix")
+              home-manager.nixosModules.home-manager
+              {
+                home-manager.extraSpecialArgs = { inherit inputs; };
+                home-manager.useGlobalPkgs = true;
+                home-manager.useUserPackages = true;
+                home-manager.users.benson = ./home/users/benson.nix;
+              }
+            ];
+          };
+        };
       in
         {
+          nixosConfigurations =
+            (pkgs.lib.foldr (a: b: a // b) {}
+              (map mkSystem ["NixDawn" "NixFrame" "Ythotha"]))
+
+            // {
+	            NixWSL = nixpkgs.lib.nixosSystem {
+                inherit system;
+                specialArgs = { inherit inputs; };
+                modules = [
+                  ./common/configuration.nix
+                  ./hosts/NixWSL/configuration.nix
+                ];
+              };
+
+              NixGate = nixpkgs.lib.nixosSystem {
+                inherit system;
+                specialArgs = { inherit inputs; };
+                modules = [
+                  ./common/configuration.nix
+                  ./hosts/NixGate/configuration.nix
+                ];
+              };
+
+              NixSentinel = nixpkgs.lib.nixosSystem {
+                inherit system;
+                specialArgs = { inherit inputs; };
+                modules = [
+                  ./common/configuration.nix
+                  ./hosts/NixSentinel/configuration.nix
+                ];
+              };
+
+              # LenoNix = nixpkgs.lib.nixosSystem {
+              #   system = "x86_64-linux";
+              #   modules = [ ./hosts/NixFrame/configuration.nix ];
+              # };
+            };
+
           homeConfigurations = {
             "benson" = home-manager.lib.homeManagerConfiguration {
               pkgs = importPkgs "x86_64-linux";
