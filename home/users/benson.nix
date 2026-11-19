@@ -6,10 +6,6 @@
     ../common/offlineimap.nix
   ];
 
-  nixpkgs.overlays = (lib.mkIf (!config.submoduleSupport.enable) [
-    inputs.emacs-overlay.overlays.default
-  ]);
-
   my.beets-config.enable = true;
   my.tmux-config.enable = true;
   my.bash-config.enable = true;
