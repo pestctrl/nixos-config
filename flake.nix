@@ -27,115 +27,103 @@
     #     flake-utils.follows = "flake-utils";
     #   };
     # };
+
+    steam-frame-nix = {
+      url = "github:lhns/steam-frame-nix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
-  outputs = { self, nixpkgs, update, unstable, home-manager, nixos-hardware, emacs-overlay, ... }@inputs:
-    let
-      system = "x86_64-linux";
-      overlays =
-        [emacs-overlay.overlays.default] ++
-        (import ./common/overlays.nix inputs system);
-      pkgs = import nixpkgs {
-        inherit system overlays;
-        config.allowUnfree = true;
-      };
-      mkSystem = h: {
-        "${h}" = nixpkgs.lib.nixosSystem {
-          inherit system pkgs;
-          specialArgs = { inherit inputs; };
-          modules = [
-            (./. + "/hosts/${h}/configuration.nix")
-            home-manager.nixosModules.home-manager
-            {
-              home-manager.extraSpecialArgs = { inherit inputs; };
-              home-manager.useGlobalPkgs = true;
-              home-manager.useUserPackages = true;
-              home-manager.users.benson = ./home/users/benson.nix;
-            }
-          ];
+  outputs = { self, nixpkgs, update, unstable, home-manager, nixos-hardware, emacs-overlay, flake-utils, ... }@inputs:
+    (flake-utils.lib.eachDefaultSystem (system:
+      let
+        pkgs = import nixpkgs {
+          inherit system;
+          overlays =
+            [emacs-overlay.overlays.default] ++
+            (import ./common/overlays.nix inputs system);
         };
-      };
-    in {
-
-      nixosConfigurations =
-        (pkgs.lib.foldr (a: b: a // b) {}
-          (map mkSystem ["NixDawn" "NixFrame" "Ythotha"]))
-
-        // {
-	        NixWSL = nixpkgs.lib.nixosSystem {
+        mkSystem = h: {
+          "${h}" = nixpkgs.lib.nixosSystem {
             inherit system;
             specialArgs = { inherit inputs; };
             modules = [
-              ./common/configuration.nix
-              ./hosts/NixWSL/configuration.nix
+              (./. + "/hosts/${h}/configuration.nix")
+              home-manager.nixosModules.home-manager
+              {
+                home-manager.extraSpecialArgs = { inherit inputs; };
+                home-manager.useGlobalPkgs = true;
+                home-manager.useUserPackages = true;
+                home-manager.users.benson = ./home/users/benson.nix;
+              }
             ];
           };
+        };
+      in {
 
-          NixGate = nixpkgs.lib.nixosSystem {
-            inherit system;
-            specialArgs = { inherit inputs; };
-            modules = [
-              ./common/configuration.nix
-              ./hosts/NixGate/configuration.nix
-            ];
+        nixosConfigurations =
+          (pkgs.lib.foldr (a: b: a // b) {}
+            (map mkSystem ["NixDawn" "NixFrame" "Ythotha"]))
+
+          // {
+	          NixWSL = nixpkgs.lib.nixosSystem {
+              inherit system;
+              specialArgs = { inherit inputs; };
+              modules = [
+                ./common/configuration.nix
+                ./hosts/NixWSL/configuration.nix
+              ];
+            };
+
+            NixGate = pkgs.lib.nixosSystem {
+              inherit system;
+              specialArgs = { inherit inputs; };
+              modules = [
+                ./common/configuration.nix
+                ./hosts/NixGate/configuration.nix
+              ];
+            };
+
+            NixSentinel = pkgs.lib.nixosSystem {
+              inherit system;
+              specialArgs = { inherit inputs; };
+              modules = [
+                ./common/configuration.nix
+                ./hosts/NixSentinel/configuration.nix
+              ];
+            };
+
+            # LenoNix = nixpkgs.lib.nixosSystem {
+            #   system = "x86_64-linux";
+            #   modules = [ ./hosts/NixFrame/configuration.nix ];
+            # };
           };
 
-          NixSentinel = nixpkgs.lib.nixosSystem {
-            inherit system;
-            specialArgs = { inherit inputs; };
-            modules = [
-              ./common/configuration.nix
-              ./hosts/NixSentinel/configuration.nix
-            ];
-          };
-
-          # LenoNix = nixpkgs.lib.nixosSystem {
-          #   system = "x86_64-linux";
-          #   modules = [ ./hosts/NixFrame/configuration.nix ];
-          # };
+        packages = {
+          mps-debug = pkgs.mps-debug;
         };
 
-      packages."${system}" = {
-        mps-debug = pkgs.mps-debug;
-        my-mu = pkgs.mu;
-        drift = (pkgs.callPackage ./packages/drift.nix {});
-      };
+        devShells = rec {
+          emacs-min = pkgs.mkShell {
+            packages = with pkgs; [
+              emacs
+              git
+              libtool
+              cmake gcc gnumake
+              roboto-mono ripgrep
+            ];
+          };
 
-      devShells."${system}" = rec {
-        emacs-min = pkgs.mkShell {
-          packages = with pkgs; [
-            myEmacs
-            git
-            libtool
-            cmake gcc gnumake
-            ripgrep
+          emacs-devel = pkgs.mkShell {
+            # packages = with pkgs; [mps-debug];
+            # nativeBuildInputs = with pkgs; [ mps-debug ] ++ pkgs.emacs.nativeBuildInputs;
+            # buildInputs = pkgs.emacs.buildInputs;
+            # packages = with pkgs; [ mps-debug ];
+            inputsFrom = with pkgs; [ emacs ];
+            packages = with pkgs; [ mps ];
+            buildInputs = with pkgs; [ xorg.libXrandr ];
 
-            fontconfig
-            commit-mono
-            roboto-mono
-          ];
-
-          shellHook = ''
-            export FONTCONFIG_FILE="${
-                     pkgs.makeFontsConf {
-                       fontDirectories = with pkgs; [
-                         commit-mono
-                         roboto-mono
-                       ];
-                     }}"
-          '';
-        };
-
-        emacs-devel = pkgs.mkShell {
-          # packages = with pkgs; [mps-debug];
-          # nativeBuildInputs = with pkgs; [ mps-debug ] ++ pkgs.emacs.nativeBuildInputs;
-          # buildInputs = pkgs.emacs.buildInputs;
-          # packages = with pkgs; [ mps-debug ];
-          inputsFrom = with pkgs; [ emacs ];
-          packages = with pkgs; [ mps ];
-          buildInputs = with pkgs; [ xorg.libXrandr ];
-
-          shellHook = ''
+            shellHook = ''
             echo "MPS debug environment!"
             set -x
             export MPS_LIB="${pkgs.mps-debug}/lib"
@@ -146,42 +134,63 @@
             echo -n '  LDFLAGS="-L$MPS_LIB" CFLAGS="-O0 -g3 -isystem $MPS_INC" '
             echo './configure --with-mps=debug --with-native-compilation=no --enable-checking="yes,glyphs"'
           '';
+          };
+
+          default = emacs-devel;
+
+          pymupdf = pkgs.mkShell {
+            venvDir = "./venv";
+            buildInputs = with pkgs.python312Packages; [
+              venvShellHook
+              python
+              pymupdf
+              icecream
+            ];
+          };
         };
-
-        default = emacs-devel;
-
-        pymupdf = pkgs.mkShell {
-          venvDir = "./venv";
-          buildInputs = with pkgs.python312Packages; [
-            venvShellHook
-            python
-            pymupdf
-            icecream
-          ];
-        };
-      };
-
-      homeConfigurations = {
-        "benson" = home-manager.lib.homeManagerConfiguration {
-          inherit pkgs;
-          extraSpecialArgs = { inherit inputs; };
-          modules = [
-            ./home/users/benson.nix
-          ];
-        };
-
-        "a0487752" = home-manager.lib.homeManagerConfiguration {
-          inherit pkgs;
-          extraSpecialArgs = { inherit inputs; };
-          modules = [
-            ./home/users/work.nix
-            {
-              home.packages = [
-                self.packages."${system}".drift
+      })) //
+    (
+      let
+        importPkgs = system:
+          (import nixpkgs {
+            inherit system;
+            overlays =
+              [emacs-overlay.overlays.default] ++
+              (import ./common/overlays.nix inputs system);
+          });
+      in
+        {
+          homeConfigurations = {
+            "benson" = home-manager.lib.homeManagerConfiguration {
+              pkgs = importPkgs "x86_64-linux";
+              extraSpecialArgs = { inherit inputs; };
+              modules = [
+                ./home/users/benson.nix
               ];
-            }
-          ];
-        };
-      };
-    };
+            };
+
+            "a0487752" = home-manager.lib.homeManagerConfiguration {
+              pkgs = importPkgs "x86_64-linux";
+              extraSpecialArgs = { inherit inputs; };
+              modules = [
+                ./home/users/work.nix
+              ];
+            };
+
+            # For the steam frame
+            "steamos" = home-manager.lib.homeManagerConfiguration {
+              pkgs = importPkgs "aarch64-linux";
+              extraSpecialArgs = {
+                inherit inputs;
+                username = "steamos";
+                homeDirectory = "/home/steamos";
+              };
+              modules = [
+                inputs.steam-frame-nix.homeManagerModules.default
+                ./home/users/steam-frame.nix
+              ];
+            };
+          };
+        }
+    );
 }
