@@ -13,8 +13,17 @@
   my.flakeLocation = "/home/benson/workspace/nixos-config";
 
   # Bootloader.
-  boot.loader.systemd-boot.enable = true;
-  boot.loader.efi.canTouchEfiVariables = true;
+  boot.loader = {
+    efi.canTouchEfiVariables = true;
+    systemd-boot.enable = false;
+
+    grub = {
+      enable = true;
+      useOSProber = true;
+      efiSupport = true;
+      devices = [ "nodev" ];
+    };
+  };
 
   networking.hostName = "NixFrame"; # Define your hostname.
 
@@ -37,7 +46,7 @@
     ];
 
     # Syncthing
-    allowedTCPPorts = [ 22000 ];
+    allowedTCPPorts = [ 22000 8080 ];
     allowedUDPPorts = [ 22000 21027 ];
   };
 
@@ -63,7 +72,7 @@
   services.openssh.enable = true;
 
   environment.systemPackages = with pkgs; [
-
+    slack
   ];
 
   # This value determines the NixOS release from which the default
