@@ -12,6 +12,7 @@
     ../../common/moms-house
     ../../common/flake-location.nix
     ./hardware-configuration.nix
+    ./incus.nix
   ];
 
   my.flakeLocation = "/home/benson/nixos-config/";
