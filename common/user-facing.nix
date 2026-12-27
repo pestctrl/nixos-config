@@ -84,7 +84,6 @@
 
     qdirstat
     unstable.signal-desktop
-    parsec-bin
     unstable.discord
     unstable.telegram-desktop
     unstable.slack

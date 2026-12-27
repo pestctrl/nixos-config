@@ -56,5 +56,6 @@
     brightnessctl
     remmina
     acpi
+    parsec-bin
   ];
 }
