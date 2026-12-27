@@ -1,0 +1,34 @@
+# Builds the Steam Frame's Home Manager config (aarch64-linux, emulated via
+# binfmt on the NixOS runner VM). The result stays in the VM's /nix/store,
+# which harmonia serves at http://forgejo-runner.basilisk-prometheus.ts.net:5000,
+# so the Frame downloads it instead of compiling.
+name: steam-frame
+
+on:
+  push:
+    branches: ["25.11"]   # quoted: bare 25.11 is a YAML float
+    paths-ignore:
+      - "hosts/**"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: nix
+    # Emulated builds of uncached packages (Emacs, Node.js) can take hours.
+    # The Forgejo server's own job timeout (3h by default) may still cut it off.
+    timeout-minutes: 600
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build homeConfigurations.steamos
+        run: |
+          ROOTS="/var/lib/forgejo-runner/main/gcroots/${GITHUB_REPOSITORY}"
+          mkdir -p "$ROOTS"
+          nix build '.#homeConfigurations.steamos.activationPackage' -L \
+            --out-link "$ROOTS/steamos-home"
+
+      - name: Check architecture
+        run: |
+          ROOTS="/var/lib/forgejo-runner/main/gcroots/${GITHUB_REPOSITORY}"
+          readlink -f "$ROOTS/steamos-home"
+          file -L "$ROOTS/steamos-home/home-path/bin/emacs" || true
