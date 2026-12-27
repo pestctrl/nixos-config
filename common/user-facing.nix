@@ -58,6 +58,7 @@
     packages = with pkgs; [
       roboto-mono
       noto-fonts
+      noto-fonts-color-emoji
       noto-fonts-cjk-sans
       noto-fonts-cjk-serif
       commit-mono
