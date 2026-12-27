@@ -2,7 +2,7 @@
 # your system.  Help is available in the configuration.nix(5) man page
 # and in the NixOS manual (accessible by running ‘nixos-help’).
 
-{ config, pkgs, ... }:
+{ config, pkgs, lib, ... }:
 
 {
   imports = [
@@ -21,6 +21,11 @@
   boot.loader.efi.canTouchEfiVariables = true;
 
   services.xserver.windowManager.i3.enable = true;
+
+  # Power Management
+  powerManagement.powertop.enable = true;
+  boot.kernelParams = [ "pcie_aspm.policy=powersupersave" ];
+  services.printing.enable = lib.mkForce false;
 
   # Make a VNC server available
   systemd.services.vncserver_emacs = (import ../../common/exprs/make-vncserver.nix pkgs "benson" ":1" "5901" "xstartup");
