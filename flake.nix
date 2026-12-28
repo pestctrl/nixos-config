@@ -106,6 +106,7 @@
         importPkgs = system:
           (import nixpkgs {
             inherit system;
+            config.allowUnfree = true;
             overlays =
               [emacs-overlay.overlays.default] ++
               (import ./common/overlays.nix inputs system);
@@ -116,6 +117,7 @@
             specialArgs = { inherit inputs; };
             modules = [
               (./. + "/hosts/${h}/configuration.nix")
+              { nixpkgs.config.allowUnfree = true; }
               home-manager.nixosModules.home-manager
               {
                 home-manager.extraSpecialArgs = { inherit inputs; };
@@ -139,6 +141,7 @@
                 modules = [
                   ./common/configuration.nix
                   ./hosts/NixWSL/configuration.nix
+                  { nixpkgs.config.allowUnfree = true; }
                 ];
               };
 
