@@ -5,7 +5,7 @@
 # Flow (see offlineimap.nix):
 #   1. ExecStartPre:  notmuch new
 #        pre-new  -> afew --move-mails (deleted -> Trash), then
-#                    notmuch-label-sync (inbox/corpo/tracking tags -> folders)
+#                    notmuch-label-sync (labelSync tags -> folders)
 #        post-new -> afew --tag --new + inbox/archive sync
 #   2. ExecStart:     offlineimap      (pushes the moves, pulls new mail)
 #   3. ExecStartPost: notmuch new      (index new mail, same hooks)
@@ -93,6 +93,8 @@ let
     { tag = "corpo";    folder = "${F}/corpo";           family = familyOf "corpo";
       unarchive = false; archiveOnRemove = false; }
     { tag = "tracking"; folder = "${F}/important.tracking"; family = familyOf "tracking";
+      unarchive = false; archiveOnRemove = false; }
+    { tag = "homelab";  folder = "${F}/important.HomeLab";  family = familyOf "homelab";
       unarchive = false; archiveOnRemove = false; }
   ];
   # inbox already has its own (archive-aware) mirroring lines in post-new.
@@ -185,7 +187,8 @@ in
         # pre-new has already turned local tag changes into folder moves.
         # Archive lines go first: mail moved from Archive back to INBOX
         # must lose `archive` before the +inbox line checks for it.
-        # The labelSync tags (corpo, tracking) mirror their folders too.
+        # The other labelSync tags (corpo, tracking, homelab) mirror
+        # their folders too.
         notmuch tag --batch <<'EOF'
         ${lib.concatMapStrings (l: ''
           +${l.tag} -- ${folderQuery l.family} AND NOT tag:${l.tag}
