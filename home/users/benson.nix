@@ -4,6 +4,7 @@
     ../modules
     ../../submodules
     ../common/offlineimap.nix
+    ../common/notmuch.nix
   ];
 
   my.beets-config.enable = true;

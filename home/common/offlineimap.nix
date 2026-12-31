@@ -23,12 +23,14 @@
       TimeoutStartSec = 300;
       # Environment (optional, e.g. for GPG/pass-based passwords)
       Environment = [
-        "PATH=${lib.makeBinPath [ pkgs.gnupg pkgs.pass ]}"
+        "PATH=${lib.makeBinPath [ pkgs.gnupg pkgs.pass pkgs.notmuch ]}"
+        # afew only finds the config through this (or ~/.notmuch-config)
+        "NOTMUCH_CONFIG=${config.xdg.configHome}/notmuch/default/config"
       ];
-      ExecStartPost = ''
-        ${pkgs.myEmacs}/bin/emacsclient -e \
-           "(mu4e-update-mail-and-index mu4e-index-update-in-background)"
-      '';
+      # Index first so the pre-new hook (afew --move-mails) turns tag
+      # changes into folder moves that offlineimap then pushes upstream.
+      ExecStartPre = "${pkgs.notmuch}/bin/notmuch new";
+      ExecStartPost = "${pkgs.notmuch}/bin/notmuch new";
     };
 
     Install = {
