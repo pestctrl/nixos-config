@@ -123,8 +123,15 @@ in
       # Server-side folders -> tags (see folderTags in notmuch.nix).
       ${folderFilters}
 
-      # Lists not covered by a folder above, tagged from List-Id.
-      [ListMailsFilter]
+      # No ListMailsFilter: real lists are tagged by folder above, and
+      # List-Id is set by most bulk senders too (Google Store, SparkPost,
+      # ...), which would tag them `lists` and hide them from unread views.
+      # [ListMailsFilter]
+
+      [Filter.100]
+      message = GitHub notifications
+      query = from:notifications@github.com
+      tags = +github
 
       # Done tagging; inbox is assigned by folder in the post-new hook.
       [Filter.0]
