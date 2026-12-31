@@ -109,6 +109,10 @@ def new_path(src, folder):
 
 
 def main():
+    # pre-new runs before notmuch rescans, so filenames offlineimap has
+    # just renamed (adding U=<uid> after an upload) are stale in the
+    # database; without this, the second run of a sync re-copies them.
+    nm("new", "--no-hooks", "--quiet")
     mids = json.loads(nm("search", "--exclude=false", "--format=json",
                          "--output=messages", candidates_query()))
     plans = [(m, p) for m in mids for p in [plan(m)] if p]
