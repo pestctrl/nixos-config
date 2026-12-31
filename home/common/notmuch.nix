@@ -35,6 +35,9 @@ let
     "${F}/important.unsorted"        = [ "important" "unsorted" ];
     "${F}/important.tracking"        = [ "important" "tracking" ];
     "${F}/important.tracking.receipts" = [ "important" "tracking" "receipts" ];
+    "${F}/important.HomeLab"         = [ "important" "homelab" ];
+    "${F}/important.Bank"            = [ "important" "bank" ];
+    "${F}/important.notifications"   = [ "important" "notifications" ];
     "${F}/corpo"                     = [ "corpo" ];
     "${F}/corpo.angi"                = [ "corpo" "corpo/angi" ];
     "${F}/corpo.rewards"             = [ "corpo" "corpo/rewards" ];
@@ -89,6 +92,28 @@ in
         "julie.chu01@fastmail.com"
       ];
     };
+
+    # Named queries mirroring the Fastmail saved searches; use them as
+    # `query:<name>` (notmuch-emacs saved searches, CLI, ...).
+    # Fastmail `in:X` = folder:X exactly (folders are labels there, so a
+    # message can be in INBOX and important.VIPs at once); `in:X/*` = any
+    # *synced* subfolder of X.
+    extraConfig.query =
+      let
+        inbox' = "tag:inbox";
+        f = name: ''folder:"${F}/${name}"'';
+        anyImportant = "folder:/^${F}.important[.]/";
+      in {
+        inbox-main = lib.concatStringsSep " AND " [
+          inbox'
+          "NOT ${f "corpo"}"
+          "(NOT ${anyImportant} OR ${f "important.HomeLab"} OR ${f "important.VIPs"} OR ${f "important.Development"})"
+        ];
+        inbox-bank          = "${inbox'} AND ${f "important.Bank"}";
+        inbox-corpo         = "${inbox'} AND ${f "corpo"} AND NOT ${f "important.tracking"}";
+        inbox-notifications = "${inbox'} AND ${f "important.notifications"}";
+        inbox-tracking      = "${inbox'} AND ${f "important.tracking"}";
+      };
 
     hooks = {
       # afew runs `notmuch new` itself after moving; --no-hooks prevents
