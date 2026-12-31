@@ -4,14 +4,18 @@
 #
 # Flow (see offlineimap.nix):
 #   1. ExecStartPre:  notmuch new
-#        pre-new  -> afew --move-mails  (tag changes become folder moves)
+#        pre-new  -> afew --move-mails (deleted -> Trash), then
+#                    notmuch-label-sync (inbox/corpo/tracking tags -> folders)
 #        post-new -> afew --tag --new + inbox/archive sync
 #   2. ExecStart:     offlineimap      (pushes the moves, pulls new mail)
 #   3. ExecStartPost: notmuch new      (index new mail, same hooks)
 #
 # Tags expected by ~/.emacs.d/lisp/mail/notmuch-config/notmuch-config.el:
 #   - archive (`a`) = "-inbox +archive": INBOX mail without `inbox` is moved
-#     to Archive; `archive` is dropped once the file has left INBOX.
+#     to Archive by pre-new (labelSync), before post-new's resync could
+#     re-add the tag; `archive` keeps it from being re-inboxed meanwhile.
+#     Only `inbox` drives the move; `+archive` just shows up right away.
+#   - The "archive" tag mirrors fastmail/Archive both ways.
 #   - delete  (`d`) = "+deleted -inbox": moved to Trash from any folder
 #     except Sent/Drafts.
 #   - The "inbox" tag mirrors fastmail/INBOX both ways, so moves made on the
@@ -21,6 +25,7 @@ let
   afew = "${pkgs.afew}/bin/afew";
   F = "fastmail";
   inbox = "${F}/INBOX";
+  archive = "${F}/Archive";
   L = "${F}/Unnecessary.mailing_lists";
 
   # Folder (relative to the maildir root) -> tags added to new mail in it.
@@ -62,12 +67,58 @@ let
     tags = ${lib.concatMapStringsSep ";" toAfewTag folderTags.${folder}}
   '') (lib.attrNames folderTags);
 
+  # Folders whose mail gets `tag` from folderTags, e.g. corpo -> corpo*.
+  familyOf = tag: lib.filter (f: lib.elem tag folderTags.${f}) (lib.attrNames folderTags);
+  folderQuery = folders:
+    "(" + lib.concatMapStringsSep " OR " (f: ''folder:"${f}"'') folders + ")";
+
+  # Tags pushed to Fastmail as labels. Fastmail dedups an uploaded copy into
+  # the same email, so a copy in a folder = that label, and deleting the
+  # copy removes just the label (tested 2026-12-31).
+  #   tag added locally   -> copy into `folder` (unless already in `family`);
+  #                          `unarchive` also drops the Archive copy.
+  #   tag removed locally -> delete the copies in `family`;
+  #                          `archiveOnRemove` also adds an Archive copy
+  #                          (archiving; replaces afew's MailMover rule,
+  #                          which duplicated mail already in Archive).
+  # A folder the message is already in is never copied into again.
+  # A message never loses its last copy: it goes to Archive instead.
+  # Deletes wait until a kept copy has synced (a sync later), so the new
+  # server copy exists before the old one is removed.
+  # The reverse (labels changed on the server) is the folder -> tag
+  # mirroring in post-new.
+  labelSync = [
+    { tag = "inbox";    folder = inbox;                  family = [ inbox ];
+      unarchive = true;  archiveOnRemove = true; }
+    { tag = "corpo";    folder = "${F}/corpo";           family = familyOf "corpo";
+      unarchive = false; archiveOnRemove = false; }
+    { tag = "tracking"; folder = "${F}/important.tracking"; family = familyOf "tracking";
+      unarchive = false; archiveOnRemove = false; }
+  ];
+  # inbox already has its own (archive-aware) mirroring lines in post-new.
+  mirroredLabels = lib.filter (l: l.tag != "inbox") labelSync;
+
+  # The script lives in notmuch-label-sync.py (usage there); it reads the
+  # rules above from this JSON file.
+  labelSyncConfig = pkgs.writeText "notmuch-label-sync.json" (builtins.toJSON {
+    notmuch = "${pkgs.notmuch}/bin/notmuch";
+    inherit archive;
+    labels = labelSync;
+  });
+  labelSyncBin = pkgs.writers.writePython3Bin "notmuch-label-sync"
+    { flakeIgnore = [ "E501" ]; }
+    (builtins.replaceStrings [ "@config@" ] [ "${labelSyncConfig}" ]
+      (builtins.readFile ./notmuch-label-sync.py));
+
   # Every synced folder that `d` should move to Trash from.
   trashable = [ inbox "${F}/Archive" "${F}/Experimental" "${F}/Experimental2" ]
     ++ lib.filter (f: !(lib.elem f [ "${F}/Sent" "${F}/Drafts" "${F}/Trash" ]))
          (lib.attrNames folderTags);
 in
 {
+  # On PATH for manual runs: `notmuch-label-sync -n`.
+  home.packages = [ labelSyncBin ];
+
   accounts.email.maildirBasePath = ".mail";
   accounts.email.accounts.fastmail.notmuch.enable = true;
 
@@ -118,20 +169,31 @@ in
     hooks = {
       # afew runs `notmuch new` itself after moving; --no-hooks prevents
       # recursing back into this hook.
+      # Then push tag-driven labels (see labelSync); its exit status is the
+      # hook's, so a refusal aborts `notmuch new` before post-new could
+      # undo the tags.
       preNew = ''
         ${afew} --move-mails --notmuch-args=--no-hooks
+        ${labelSyncBin}/bin/notmuch-label-sync
       '';
 
       postNew = ''
         ${afew} --tag --new
 
-        # Keep inbox/archive in sync with the folders, so moves done
-        # server-side are reflected locally. Safe because pre-new has
-        # already turned local tag changes into folder moves.
+        # Keep inbox/archive in sync with the INBOX/Archive folders, so
+        # moves done server-side are reflected locally. Safe because
+        # pre-new has already turned local tag changes into folder moves.
+        # Archive lines go first: mail moved from Archive back to INBOX
+        # must lose `archive` before the +inbox line checks for it.
+        # The labelSync tags (corpo, tracking) mirror their folders too.
         notmuch tag --batch <<'EOF'
+        ${lib.concatMapStrings (l: ''
+          +${l.tag} -- ${folderQuery l.family} AND NOT tag:${l.tag}
+          -${l.tag} -- tag:${l.tag} AND NOT ${folderQuery l.family}
+        '') mirroredLabels}+archive -- folder:"${archive}" AND NOT tag:archive
+        -archive -- tag:archive AND NOT folder:"${archive}"
         -inbox -- tag:inbox AND NOT folder:"${inbox}"
         +inbox -- folder:"${inbox}" AND NOT tag:inbox AND NOT tag:deleted AND NOT tag:archive
-        -archive -- tag:archive AND NOT folder:"${inbox}"
         EOF
       '';
     };
@@ -169,10 +231,10 @@ in
       # No rename needed: offlineimap tags filenames with FMD5=<folder hash>,
       # so a moved file is seen as foreign, uploaded, and renamed by it.
       rename = False
-      # Rules must be disjoint: afew copies a message once per matching rule.
-      ${inbox} = 'tag:deleted':${F}/Trash 'NOT tag:inbox AND NOT tag:deleted':${F}/Archive
+      # Only deletes here: archiving (INBOX -> Archive) is done by
+      # notmuch-label-sync, which won't duplicate mail already in Archive.
       ${lib.concatMapStringsSep "\n" (f: "${f} = 'tag:deleted':${F}/Trash")
-          (lib.remove inbox trashable)}
+          trashable}
     '';
   };
 }
